@@ -164,12 +164,31 @@ fn check_rig(
 }
 
 impl Tracker {
+    /// Creates a tracker with synchronous bundle adjustment.
+    ///
     /// `depth_camera_ids` index into `cameras` and are read in multisensor mode only.
     pub fn new(
         cameras: &[CameraParams],
         imu: Option<&ffi::CuvImuCalibration>,
         depth_camera_ids: &[i32],
         config: &ffi::CuvConfig,
+    ) -> Result<Self, String> {
+        Self::new_with_async_sba(cameras, imu, depth_camera_ids, config, false)
+    }
+
+    /// Creates a tracker with explicit control over asynchronous bundle adjustment.
+    ///
+    /// With `async_sba` enabled, an exception in cuVSLAM's background worker can
+    /// terminate the process instead of being returned as a Rust error. This is
+    /// why [`Self::new`] leaves it disabled.
+    ///
+    /// `depth_camera_ids` index into `cameras` and are read in multisensor mode only.
+    pub fn new_with_async_sba(
+        cameras: &[CameraParams],
+        imu: Option<&ffi::CuvImuCalibration>,
+        depth_camera_ids: &[i32],
+        config: &ffi::CuvConfig,
+        async_sba: bool,
     ) -> Result<Self, String> {
         check_rig(cameras, imu, depth_camera_ids, config)?;
         let ffi_cameras: Vec<ffi::CuvCamera> = cameras
@@ -188,13 +207,14 @@ impl Tracker {
         let mut error = [0 as c_char; ERROR_CAPACITY];
         let mut raw: *mut ffi::CuvTracker = std::ptr::null_mut();
         let status = unsafe {
-            ffi::cuv_tracker_create(
+            ffi::cuv_tracker_create_with_async_sba(
                 ffi_cameras.as_ptr(),
                 ffi_cameras.len() as i32,
                 imu.map_or(std::ptr::null(), |calibration| calibration as *const _),
                 depth_camera_ids.as_ptr(),
                 depth_camera_ids.len() as i32,
                 config,
+                async_sba,
                 &mut raw,
                 error.as_mut_ptr(),
                 ERROR_CAPACITY as i32,
@@ -297,6 +317,17 @@ mod tests {
             multisensor_depth_scale_factor: 1000.0,
             multisensor_depth_stereo_tracking: false,
         }
+    }
+
+    #[cfg(cuvslam_stub)]
+    #[test]
+    fn opting_in_to_async_sba_still_reports_a_missing_sdk() {
+        let cameras = [camera()];
+        let config = config(ffi::CUV_ODOMETRY_MONO);
+        let error = Tracker::new_with_async_sba(&cameras, None, &[], &config, true)
+            .err()
+            .expect("the stub cannot create a tracker");
+        assert!(error.contains("built without CUVSLAM_SDK_DIR"), "{error}");
     }
 
     #[test]

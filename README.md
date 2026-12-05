@@ -39,6 +39,18 @@ if let Some((world_from_rig, covariance)) = estimate.world_from_rig {
 }
 ```
 
+`Tracker::new` uses synchronous bundle adjustment. To opt in to asynchronous
+bundle adjustment for lower tracking latency, pass `true` to
+`Tracker::new_with_async_sba`:
+
+```rust
+let mut tracker =
+    Tracker::new_with_async_sba(&cameras, imu_calibration.as_ref(), &depth_camera_ids, &config, true)?;
+```
+
+An exception in cuVSLAM's background worker can terminate the process instead of
+being returned as a Rust error.
+
 ## Getting an SDK via the flake
 
 ```sh

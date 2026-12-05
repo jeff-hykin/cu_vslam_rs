@@ -117,6 +117,19 @@ extern "C" {
         error_message_capacity: i32,
     ) -> i32;
 
+    pub(crate) fn cuv_tracker_create_with_async_sba(
+        cameras: *const CuvCamera,
+        camera_count: i32,
+        imu_or_null: *const CuvImuCalibration,
+        depth_camera_ids: *const i32,
+        depth_camera_id_count: i32,
+        config: *const CuvConfig,
+        async_sba: bool,
+        out_tracker: *mut *mut CuvTracker,
+        error_message: *mut c_char,
+        error_message_capacity: i32,
+    ) -> i32;
+
     pub fn cuv_tracker_track(
         tracker: *mut CuvTracker,
         images: *const CuvImage,
@@ -138,8 +151,8 @@ extern "C" {
     pub fn cuv_tracker_destroy(tracker: *mut CuvTracker);
 }
 
-// Built when CUVSLAM_SDK_DIR is absent (see build.rs): same signatures, no SDK. Only
-// cuv_tracker_create is reachable, so the others never run.
+// Built when CUVSLAM_SDK_DIR is absent (see build.rs): same signatures, no SDK.
+// Both constructors return an error, so the safe wrapper never calls the other functions.
 #[cfg(cuvslam_stub)]
 #[allow(clippy::too_many_arguments)] // signatures mirror the C API
 mod stub {
@@ -165,6 +178,21 @@ mod stub {
         _depth_camera_ids: *const i32,
         _depth_camera_id_count: i32,
         _config: *const CuvConfig,
+        _out_tracker: *mut *mut CuvTracker,
+        error_message: *mut c_char,
+        error_message_capacity: i32,
+    ) -> i32 {
+        write_error(error_message, error_message_capacity)
+    }
+
+    pub(crate) unsafe fn cuv_tracker_create_with_async_sba(
+        _cameras: *const CuvCamera,
+        _camera_count: i32,
+        _imu_or_null: *const CuvImuCalibration,
+        _depth_camera_ids: *const i32,
+        _depth_camera_id_count: i32,
+        _config: *const CuvConfig,
+        _async_sba: bool,
         _out_tracker: *mut *mut CuvTracker,
         error_message: *mut c_char,
         error_message_capacity: i32,
