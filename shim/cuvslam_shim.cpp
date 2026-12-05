@@ -47,9 +47,11 @@ struct CuvTracker {
 
 extern "C" {
 
-int32_t cuv_tracker_create(const CuvCamera* cameras, int32_t camera_count, const CuvImuCalibration* imu_or_null,
-                           const int32_t* depth_camera_ids, int32_t depth_camera_id_count, const CuvConfig* config,
-                           CuvTracker** out_tracker, char* error_message, int32_t error_message_capacity) {
+// Internal entry point for the Rust tracker wrapper.
+int32_t cuv_tracker_create_with_async_sba(const CuvCamera* cameras, int32_t camera_count,
+                                          const CuvImuCalibration* imu_or_null, const int32_t* depth_camera_ids,
+                                          int32_t depth_camera_id_count, const CuvConfig* config, bool async_sba,
+                                          CuvTracker** out_tracker, char* error_message, int32_t error_message_capacity) {
     try {
         cuvslam::Rig rig;
         for (int32_t index = 0; index < camera_count; index++) {
@@ -78,8 +80,7 @@ int32_t cuv_tracker_create(const CuvCamera* cameras, int32_t camera_count, const
         cuvslam::Odometry::Config cuvslam_config = cuvslam::Odometry::GetDefaultConfig();
         cuvslam_config.odometry_mode = static_cast<cuvslam::Odometry::OdometryMode>(config->odometry_mode);
         cuvslam_config.use_gpu = config->use_gpu;
-        // Async SBA throws from cuVSLAM's own thread on failure, which would crash the process.
-        cuvslam_config.async_sba = false;
+        cuvslam_config.async_sba = async_sba;
         cuvslam_config.rectified_stereo_camera = config->rectified_stereo_camera;
         cuvslam_config.rgbd_settings.depth_scale_factor = config->rgbd_depth_scale_factor;
         cuvslam_config.rgbd_settings.depth_camera_id = config->rgbd_depth_camera_id;
@@ -98,6 +99,15 @@ int32_t cuv_tracker_create(const CuvCamera* cameras, int32_t camera_count, const
         write_error(error_message, error_message_capacity, "unknown C++ exception");
         return 1;
     }
+}
+
+int32_t cuv_tracker_create(const CuvCamera* cameras, int32_t camera_count, const CuvImuCalibration* imu_or_null,
+                           const int32_t* depth_camera_ids, int32_t depth_camera_id_count, const CuvConfig* config,
+                           CuvTracker** out_tracker, char* error_message, int32_t error_message_capacity) {
+    // Exceptions from cuVSLAM's async SBA worker can terminate the process.
+    return cuv_tracker_create_with_async_sba(cameras, camera_count, imu_or_null, depth_camera_ids,
+                                             depth_camera_id_count, config, false, out_tracker, error_message,
+                                             error_message_capacity);
 }
 
 int32_t cuv_tracker_track(CuvTracker* tracker, const CuvImage* images, int32_t image_count, const CuvImage* depths,
